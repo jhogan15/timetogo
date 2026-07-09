@@ -530,7 +530,7 @@ function renderDuration(card,num,total){
     return {numInp,sel};
   }
   const minR=mkRow('Minimum','minNum','minUnit',4,'days');
-  const maxR=mkRow('Maximum','maxNum','maxUnit',2,'weeks');
+  const maxR=mkRow('Maximum','maxNum','maxUnit',10,'days');
   card.appendChild(wrap);
   function toDays(n,u){return u==='weeks'?n*7:n;}
   navRow(card,()=>{
@@ -620,11 +620,24 @@ function renderPastTravel(card,num,total){
     const i=document.createElement('input');i.type='text';i.className='text-input';i.placeholder=f.placeholder;i.value=prev[f.key]||'';
     w.appendChild(ic);w.appendChild(i);grp.appendChild(w);inputs[f.key]=i;
   });card.appendChild(grp);
-  navRow(card,()=>{
-    const vals={};let ok=true;
-    for(const[k,i]of Object.entries(inputs)){vals[k]=i.value.trim();if(!vals[k]){i.style.borderColor='var(--brand)';i.focus();ok=false;break;}}
-    if(!ok)return;answers.pastTravel=vals;if(intent==='specific')generateSpecificItinerary();else generateDestinations();
-  });
+  const hint=document.createElement('div');
+  hint.style.cssText='font-size:.8rem;color:var(--muted);margin-top:12px;line-height:1.5;';
+  hint.textContent='Share your travel history to help us tailor your trip — or skip ahead and we\'ll trust our instincts.';
+  card.appendChild(hint);
+  function proceed(skip){
+    if(skip){answers.pastTravel={good1:'',good2:'',bad1:''};}
+    else{
+      const vals={};let ok=true;
+      for(const[k,i]of Object.entries(inputs)){vals[k]=i.value.trim();if(!vals[k]){i.style.borderColor='var(--brand)';i.focus();ok=false;break;}}
+      if(!ok)return;answers.pastTravel=vals;
+    }
+    if(intent==='specific')generateSpecificItinerary();else generateDestinations();
+  }
+  const nav=document.createElement('div');nav.className='nav-row';
+  const back=document.createElement('button');back.className='btn-back';back.textContent='←';back.onclick=()=>showQuestion(currentQ-1);
+  const skip=document.createElement('button');skip.className='btn-back';skip.textContent='Skip →';skip.style.color='var(--muted)';skip.onclick=()=>proceed(true);
+  const go=document.createElement('button');go.className='btn-primary';go.textContent='Next →';go.onclick=()=>proceed(false);
+  nav.appendChild(back);nav.appendChild(skip);nav.appendChild(go);card.appendChild(nav);
 }
 
 // ── API GATE (removed — key is server-side) ────────────────────────────────
