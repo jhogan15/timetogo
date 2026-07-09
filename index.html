@@ -230,6 +230,36 @@ input[type=range].single-range::-webkit-slider-thumb{-webkit-appearance:none;wid
 .results-nav button{padding:13px 28px;border-radius:12px;font-size:.9rem;font-weight:600;cursor:pointer;transition:all .2s;}
 .btn-ghost{background:var(--surface);border:1.5px solid var(--border);color:var(--muted);}
 .btn-ghost:hover{border-color:var(--brand);color:var(--text);}
+
+
+/* ── ACCOMMODATION HOTELS ── */
+.hotel-item{display:flex;justify-content:space-between;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--border);gap:8px;}
+.hotel-item:last-child{border-bottom:none;}
+.hotel-name{font-size:.85rem;font-weight:700;margin-bottom:2px;}
+.hotel-type{font-size:.75rem;color:var(--muted);}
+.hotel-price{font-size:.8rem;color:var(--brand);font-weight:600;white-space:nowrap;}
+.hotel-link{font-size:.75rem;color:var(--brand);text-decoration:none;display:block;margin-top:3px;}
+.hotel-link:hover{text-decoration:underline;}
+.accom-location{font-size:.8rem;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin:12px 0 6px;}
+.accom-location:first-child{margin-top:0;}
+
+/* ── SIDEBAR RESTAURANTS ── */
+.rest-location{font-size:.8rem;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin:12px 0 6px;}
+.rest-location:first-child{margin-top:0;}
+.sidebar-rest-item{padding:9px 0;border-bottom:1px solid var(--border);}
+.sidebar-rest-item:last-child{border-bottom:none;}
+.sidebar-rest-name{font-size:.85rem;font-weight:700;}
+.sidebar-rest-meta{font-size:.75rem;color:var(--muted);margin-top:2px;}
+.sidebar-rest-dish{font-size:.75rem;color:var(--brand);margin-top:2px;}
+
+@media print {
+  .app-header,.suggestion-wrap,.restaurant-btn-wrap,.btn-restaurants,.map-full,
+  .picker-actions,.btn-back,.btn-primary,.nav-row,#rest-btn{display:none!important;}
+  body{background:#fff!important;color:#000!important;}
+  .results-body{display:block!important;}
+  .sidebar{margin-top:24px;}
+  .activity-item{break-inside:avoid;}
+}
 </style>
 </head>
 <body>
@@ -329,14 +359,14 @@ input[type=range].single-range::-webkit-slider-thumb{-webkit-appearance:none;wid
       <div class="section-title">Photos</div>
       <div class="photo-grid" id="photo-grid"></div>
 
-      <div class="restaurant-btn-wrap">
-        <button class="btn-restaurants" id="rest-btn" onclick="generateRestaurants()">🍽 Get restaurant picks for this trip</button>
-        <div id="restaurant-list"></div>
+      <div style="margin-top:20px;">
+        <button class="btn-restaurants" onclick="window.print()">🖨 Save as PDF</button>
       </div>
     </div>
     <div class="sidebar">
       <div id="airline-card-wrap"></div>
       <div id="accom-card-wrap"></div>
+      <div id="restaurant-sidebar-wrap"></div>
       <div class="info-card"><div class="section-title">Logistics</div><div id="logistics-list"></div></div>
       <div class="info-card"><div class="section-title">Estimated Costs</div><div id="cost-list"></div></div>
       <div class="info-card"><div class="section-title">Things To Do</div><div class="things-list" id="things-list"></div></div>
@@ -475,29 +505,42 @@ function renderOrigin(card,num,total){
 }
 
 function renderDuration(card,num,total){
-  qH(card,num,total,'How long is your trip?','Drag to set a range — minimum to maximum days.');
-  const MIN=2,MAX=21;let lo=answers.duration?.min??4,hi=answers.duration?.max??10;
-  const disp=document.createElement('div');
-  disp.style.cssText='text-align:center;font-size:1.6rem;font-weight:800;color:var(--brand);margin-bottom:20px;';
-  const setD=()=>{disp.textContent=lo===hi?`${lo} days`:`${lo}–${hi} days`;};setD();card.appendChild(disp);
-  const wrap=document.createElement('div');wrap.className='dual-range';
-  wrap.innerHTML='<div id="range-track"></div><div id="range-fill"></div>';
-  const mkS=v=>{const s=document.createElement('input');s.type='range';s.min=MIN;s.max=MAX;s.value=v;return s;};
-  const sL=mkS(lo),sH=mkS(hi);
-  // Start with hi on top; pointerdown brings active thumb to front
-  sL.style.zIndex='3';sH.style.zIndex='4';
-  sL.addEventListener('pointerdown',()=>{sL.style.zIndex='5';sH.style.zIndex='3';});
-  sH.addEventListener('pointerdown',()=>{sH.style.zIndex='5';sL.style.zIndex='3';});
-  const upd=()=>{
-    const r=MAX-MIN,lp=((lo-MIN)/r)*100,rp=((hi-MIN)/r)*100;
-    wrap.querySelector('#range-fill').style.cssText=`position:absolute;height:6px;top:50%;transform:translateY(-50%);left:${lp}%;right:${100-rp}%;background:linear-gradient(90deg,var(--brand),var(--accent));border-radius:3px;`;
-  };
-  sL.oninput=()=>{lo=Math.min(+sL.value,hi);sL.value=lo;setD();upd();};
-  sH.oninput=()=>{hi=Math.max(+sH.value,lo);sH.value=hi;setD();upd();};
-  wrap.appendChild(sL);wrap.appendChild(sH);card.appendChild(wrap);upd();
-  const tks=document.createElement('div');tks.style.cssText='display:flex;justify-content:space-between;font-size:.75rem;color:var(--muted);margin-bottom:28px;';
-  tks.innerHTML=`<span>${MIN}d</span><span>1 week</span><span>2 weeks</span><span>${MAX}d</span>`;card.appendChild(tks);
-  navRow(card,()=>{answers.duration={min:lo,max:hi};showQuestion(currentQ+1);});
+  qH(card,num,total,'How long is your trip?','Set a minimum and maximum trip length.');
+  const prev=answers.duration||{};
+  const wrap=document.createElement('div');
+  wrap.style.cssText='display:flex;flex-direction:column;gap:14px;margin-bottom:28px;';
+  function mkRow(label,numKey,unitKey,defaultNum,defaultUnit){
+    const row=document.createElement('div');
+    row.style.cssText='display:flex;align-items:center;gap:12px;';
+    const lbl=document.createElement('span');
+    lbl.style.cssText='width:60px;font-size:.85rem;color:var(--muted);font-weight:600;flex-shrink:0;';
+    lbl.textContent=label;
+    const numInp=document.createElement('input');
+    numInp.type='number';numInp.min='1';numInp.max='52';numInp.value=prev[numKey]||defaultNum;
+    numInp.className='text-input';numInp.style.cssText='width:80px;text-align:center;padding:12px 8px;';
+    const sel=document.createElement('select');
+    sel.className='text-input';sel.style.cssText='width:110px;padding:12px 10px;cursor:pointer;';
+    ['days','weeks'].forEach(u=>{
+      const o=document.createElement('option');o.value=u;o.textContent=u;
+      if((prev[unitKey]||defaultUnit)===u)o.selected=true;
+      sel.appendChild(o);
+    });
+    row.appendChild(lbl);row.appendChild(numInp);row.appendChild(sel);
+    wrap.appendChild(row);
+    return {numInp,sel};
+  }
+  const minR=mkRow('Minimum','minNum','minUnit',4,'days');
+  const maxR=mkRow('Maximum','maxNum','maxUnit',2,'weeks');
+  card.appendChild(wrap);
+  function toDays(n,u){return u==='weeks'?n*7:n;}
+  navRow(card,()=>{
+    const minN=+minR.numInp.value,minU=minR.sel.value;
+    const maxN=+maxR.numInp.value,maxU=maxR.sel.value;
+    const minD=toDays(minN,minU),maxD=toDays(maxN,maxU);
+    if(minD>maxD){minR.numInp.style.borderColor='var(--brand)';return;}
+    answers.duration={min:minD,max:maxD,minNum:minN,minUnit:minU,maxNum:maxN,maxUnit:maxU};
+    showQuestion(currentQ+1);
+  });
 }
 
 function renderStyles(card,num,total){
@@ -566,8 +609,8 @@ function renderMobility(card,num,total){
 }
 
 function renderPastTravel(card,num,total){
-  qH(card,num,total,'Tell us about past trips.','This helps us nail your vibe.');
-  const fields=[{icon:'✅',placeholder:'A trip I loved… (one sentence)',key:'good1'},{icon:'✅',placeholder:'Another trip I loved…',key:'good2'},{icon:'✅',placeholder:'One more great trip…',key:'good3'},{icon:'❌',placeholder:'A trip that missed the mark…',key:'bad1'}];
+  qH(card,num,total,'Tell us about past trips.','Two you loved, one that missed the mark.');
+  const fields=[{icon:'✅',placeholder:'A trip I loved… (one sentence)',key:'good1'},{icon:'✅',placeholder:'Another trip I loved…',key:'good2'},{icon:'❌',placeholder:'A trip that missed the mark…',key:'bad1'}];
   const prev=answers.pastTravel||{};
   const grp=document.createElement('div');grp.className='past-travel-group';
   const inputs={};
@@ -643,7 +686,7 @@ function buildDestPrompt(a,exclude){
 
 PROFILE: Flying from ${a.origin.city} | ${a.duration.min}–${a.duration.max} days | ${a.styles.join(', ')} | ${a.party} | ${a.budget}
 Movement: ${mob}
-Loved: "${pt.good1}" / "${pt.good2}" / "${pt.good3}" | Disliked: "${pt.bad1}"
+Loved: "${pt.good1}" / "${pt.good2}" | Disliked: "${pt.bad1}"
 
 Return ONLY JSON:
 \`\`\`json
@@ -739,7 +782,7 @@ async function generateItinerary(){
   showScreen('loading-section');
   const timer=cycleLoading(ITIN_MSGS);
   try{
-    const data=await callClaude(buildItinPrompt(answers,chosenDest,fineTune),8000);
+    const data=await callClaude(buildItinPrompt(answers,chosenDest,fineTune),10000);
     clearTimeout(timer);
     currentItinerary=parseJSON(data.content[0].text);
     renderResults(currentItinerary);
@@ -758,7 +801,7 @@ ${ft.skipText?`SKIP: ${ft.skipText}`:''}
 ${excl.length?`EXCLUDE activity types: ${excl.join(', ')}`:''}
 
 PROFILE: Flying from ${a.origin.city} | ${a.styles?.join(', ')} | ${a.party} | ${a.budget}
-Loved: "${pt.good1}" / "${pt.good2}" / "${pt.good3}" | Disliked: "${pt.bad1}"
+Loved: "${pt.good1}" / "${pt.good2}" | Disliked: "${pt.bad1}"
 
 IMPORTANT: For every photoQuery field, include the country/destination name so images are geographically relevant.
 
@@ -787,7 +830,20 @@ Return ONLY JSON:
   "tip": "One insider tip not in any guidebook.",
   "photoQueries": ["${destStr} query1","${destStr} query2","${destStr} query3","${destStr} query4","${destStr} query5","${destStr} query6"],
   "mapPins": [{"name":"Spot 1","lat":0.0,"lng":0.0},{"name":"Spot 2","lat":0.0,"lng":0.0},{"name":"Spot 3","lat":0.0,"lng":0.0},{"name":"Spot 4","lat":0.0,"lng":0.0}],
-  "airline": {"name":"Best Airline","note":"Why best for this route from ${a.origin.city}.","url":"https://www.airlinewebsite.com"}
+  "airline": {"name":"Best Airline","note":"Why best for this route from ${a.origin.city}.","url":"https://www.airlinewebsite.com"},
+  "accommodations": [
+    {"location":"City","hotels":[
+      {"name":"Hotel Name","type":"Boutique hotel / hostel / resort etc","priceRange":"$X–$Y/night","url":"https://www.booking.com/search..."},
+      {"name":"Hotel Name 2","type":"Type","priceRange":"$X–$Y/night","url":"https://www.booking.com/search..."}
+    ]}
+  ],
+  "restaurants": [
+    {"location":"City","picks":[
+      {"name":"Restaurant Name","cuisine":"Type","priceRange":"$$","mustTry":"Signature dish"},
+      {"name":"Restaurant Name 2","cuisine":"Type","priceRange":"$$$","mustTry":"Dish"},
+      {"name":"Restaurant Name 3","cuisine":"Type","priceRange":"$","mustTry":"Dish"}
+    ]}
+  ]
 }
 \`\`\`
 Exactly ${ft.days} days. Budget: ${a.budget}. Party: ${a.party}.`;
@@ -854,9 +910,7 @@ function renderResults(d){
   document.getElementById('back-to-picker-btn').style.display=intent==='inspired'?'':'none';
 
   // Reset restaurant/suggestion
-  document.getElementById('rest-btn').disabled=false;
-  document.getElementById('rest-btn').textContent='🍽 Get restaurant picks for this trip';
-  document.getElementById('restaurant-list').innerHTML='';
+  document.getElementById('restaurant-sidebar-wrap').innerHTML='';
   document.getElementById('suggestion-input').value='';
   document.getElementById('suggestion-btn').disabled=false;
   document.getElementById('suggestion-btn').textContent='Update →';
@@ -881,7 +935,7 @@ function renderResults(d){
           <div class="act-desc">${a.desc}</div>
         </div>
         <div class="act-photo">
-          <img src="${imgUrl((a.photoQuery||a.name),200,200)}" alt="${a.name}" onerror="this.src='${fallbackImg(a.name,200,200)}';this.onerror=null;">
+          <img src="${imgUrl(currentDestName+' '+(a.photoQuery||a.name),200,200)}" alt="${a.name}" onerror="this.src='${fallbackImg(a.name,200,200)}';this.onerror=null;">
         </div>
       </div>`).join('');
     dc.innerHTML=`<div class="day-header"><div class="day-num">${day.day}</div><div class="day-title">${day.title}</div></div><div class="day-body">${acts}</div>`;
@@ -901,11 +955,34 @@ function renderResults(d){
   const airWrap=document.getElementById('airline-card-wrap');
   if(d.airline){airWrap.innerHTML=`<div class="booking-card"><div class="booking-card-title">Best Flights</div><div class="booking-name">✈️ ${d.airline.name}</div><div class="booking-note">${d.airline.note}</div><div class="booking-links"><a class="booking-link primary" href="${d.airline.url}" target="_blank" rel="noopener">Search flights →</a></div></div>`;}
 
-  // Accommodation
-  const city=encodeURIComponent(d.destination);const aw=document.getElementById('accom-card-wrap');
-  if(answers.budget==='budget'){aw.innerHTML=`<div class="booking-card"><div class="booking-card-title">Accommodation</div><div class="booking-name">🛏️ Find a hostel</div><div class="booking-note">Budget stays in ${d.destination}.</div><div class="booking-links"><a class="booking-link primary" href="https://www.hostelworld.com/s#?q=${city}&type=city" target="_blank" rel="noopener">Browse Hostelworld →</a></div></div>`;}
-  else if(answers.budget==='midrange'){aw.innerHTML=`<div class="booking-card"><div class="booking-card-title">Accommodation</div><div class="booking-name">🏨 Find a hotel</div><div class="booking-note">Mid-range stays in ${d.destination}.</div><div class="booking-links"><a class="booking-link primary" href="https://www.booking.com/searchresults.html?ss=${city}" target="_blank" rel="noopener">Browse Booking.com →</a><a class="booking-link secondary" href="https://www.airbnb.com/s/${city}/homes" target="_blank" rel="noopener">Browse Airbnb →</a></div></div>`;}
-  else{aw.innerHTML=`<div class="booking-card"><div class="booking-card-title">Accommodation</div><div class="booking-name">🥂 Luxury stays</div><div class="booking-note">Premium hotels in ${d.destination}.</div><div class="booking-links"><a class="booking-link primary" href="https://www.booking.com/searchresults.html?ss=${city}&nflt=class%3D5" target="_blank" rel="noopener">Browse Booking.com →</a><a class="booking-link secondary" href="https://www.airbnb.com/s/${city}/homes" target="_blank" rel="noopener">Browse Airbnb →</a></div></div>`;}
+  // Accommodation — hotel cards from itinerary JSON
+  const aw=document.getElementById('accom-card-wrap');
+  if(d.accommodations&&d.accommodations.length){
+    let html='<div class="booking-card"><div class="booking-card-title">🛏 Accommodation</div>';
+    d.accommodations.forEach(loc=>{
+      if(d.accommodations.length>1) html+=`<div class="accom-location">${loc.location}</div>`;
+      (loc.hotels||[]).forEach(hotel=>{
+        const safeUrl=hotel.url&&hotel.url.startsWith('http')?hotel.url:`https://www.booking.com/searchresults.html?ss=${encodeURIComponent(hotel.name+' '+loc.location)}`;
+        html+=`<div class="hotel-item"><div><div class="hotel-name">${hotel.name}</div><div class="hotel-type">${hotel.type}</div><a class="hotel-link" href="${safeUrl}" target="_blank" rel="noopener">Book →</a></div><div class="hotel-price">${hotel.priceRange}</div></div>`;
+      });
+    });
+    html+='</div>';aw.innerHTML=html;
+  }else{
+    const city=encodeURIComponent(d.destination);
+    aw.innerHTML=`<div class="booking-card"><div class="booking-card-title">🛏 Accommodation</div><div class="booking-links"><a class="booking-link primary" href="https://www.booking.com/searchresults.html?ss=${city}" target="_blank" rel="noopener">Browse Booking.com →</a></div></div>`;
+  }
+  // Restaurants in sidebar
+  const rw=document.getElementById('restaurant-sidebar-wrap');
+  if(d.restaurants&&d.restaurants.length){
+    let rhtml='<div class="booking-card"><div class="booking-card-title">🍽 Restaurant Picks</div>';
+    d.restaurants.forEach(loc=>{
+      if(d.restaurants.length>1) rhtml+=`<div class="rest-location">${loc.location}</div>`;
+      (loc.picks||[]).forEach(r=>{
+        rhtml+=`<div class="sidebar-rest-item"><div class="sidebar-rest-name">${r.name}</div><div class="sidebar-rest-meta">${r.cuisine} · ${r.priceRange}</div>${r.mustTry?`<div class="sidebar-rest-dish">Try: ${r.mustTry}</div>`:''}</div>`;
+      });
+    });
+    rhtml+='</div>';rw.innerHTML=rhtml;
+  }
 
   document.getElementById('logistics-list').innerHTML=(d.logistics||[]).map(l=>`<div class="stat-row"><span class="stat-label">${l.label}</span><span class="stat-value">${l.value}</span></div>`).join('');
   const costs=d.costs||[];
@@ -933,8 +1010,16 @@ function goBackToPicker(){
 }
 
 // ── IMAGE HELPERS ──────────────────────────────────────────────────────────
-function imgUrl(query,w,h){return `https://source.unsplash.com/${w}x${h}/?${encodeURIComponent(query)}`;}
-function fallbackImg(seed,w,h){const n=Math.abs((seed||'x').split('').reduce((a,c)=>((a<<5)-a)+c.charCodeAt(0),0))%1000;return `https://picsum.photos/seed/${n}/${w}/${h}`;}
+function imgUrl(query,w,h){
+  // Hash the query to a stable seed so repeated renders show the same image
+  const seed=Math.abs((query||'x').split('').reduce((a,c)=>((a<<5)-a)+c.charCodeAt(0),0))%999+1;
+  const q=encodeURIComponent((query||'travel').replace(/\s+/g,','));
+  return `https://loremflickr.com/${w}/${h}/${q}?lock=${seed}`;
+}
+function fallbackImg(seed,w,h){
+  const n=Math.abs((seed||'x').split('').reduce((a,c)=>((a<<5)-a)+c.charCodeAt(0),0))%1000;
+  return `https://picsum.photos/seed/${n}/${w}/${h}`;
+}
 
 // ── API ────────────────────────────────────────────────────────────────────
 async function callClaude(prompt,maxTokens){
