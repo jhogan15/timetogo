@@ -1,0 +1,994 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>timetogo — AI travel planning</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+:root{--brand:#FF6B35;--brand-dark:#e85a24;--bg:#0f0f13;--surface:#1a1a22;--surface2:#24242f;--border:#2e2e3d;--text:#f0f0f5;--muted:#8888a0;--accent:#7B61FF;}
+*{box-sizing:border-box;margin:0;padding:0;}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:var(--bg);color:var(--text);min-height:100vh;overflow-x:hidden;}
+
+.app-header{display:flex;align-items:center;justify-content:space-between;padding:18px 32px;border-bottom:1px solid var(--border);position:sticky;top:0;background:rgba(15,15,19,.93);backdrop-filter:blur(12px);z-index:200;}
+.logo{font-size:1.45rem;font-weight:900;letter-spacing:-1px;}
+.logo em{color:var(--brand);font-style:normal;}
+
+.screen{display:none;}
+.screen.active{display:flex;}
+
+/* ── INTRO ── */
+#intro-screen{flex-direction:column;align-items:center;justify-content:center;min-height:calc(100vh - 61px);padding:40px 20px;text-align:center;}
+.intro-title{font-size:2.2rem;font-weight:800;letter-spacing:-1px;margin-bottom:10px;}
+.intro-title em{color:var(--brand);font-style:normal;}
+.intro-sub{font-size:1rem;color:var(--muted);margin-bottom:48px;max-width:420px;}
+.intent-cards{display:grid;grid-template-columns:1fr 1fr;gap:16px;width:100%;max-width:580px;}
+@media(max-width:500px){.intent-cards{grid-template-columns:1fr;}}
+.intent-card{background:var(--surface);border:2px solid var(--border);border-radius:20px;padding:28px 24px;cursor:pointer;transition:all .2s;text-align:left;}
+.intent-card:hover{border-color:var(--brand);transform:translateY(-3px);box-shadow:0 12px 32px rgba(255,107,53,.15);}
+.intent-icon{font-size:2rem;margin-bottom:12px;}
+.intent-label{font-size:1.1rem;font-weight:800;margin-bottom:6px;}
+.intent-desc{font-size:.83rem;color:var(--muted);line-height:1.5;}
+
+/* ── DEST BUILDER (specific path) ── */
+#dest-builder{flex-direction:column;align-items:center;justify-content:center;min-height:calc(100vh - 61px);padding:40px 20px;}
+.dest-builder-card{width:100%;max-width:540px;animation:fadeUp .35s ease both;}
+.dest-tags{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px;min-height:32px;}
+.dest-tag{display:flex;align-items:center;gap:6px;background:var(--brand);color:#fff;border-radius:999px;padding:6px 14px;font-size:.85rem;font-weight:600;}
+.dest-tag button{background:none;border:none;color:#fff;cursor:pointer;font-size:.9rem;line-height:1;padding:0;opacity:.7;}
+.dest-tag button:hover{opacity:1;}
+.dest-add-row{display:flex;gap:10px;}
+.dest-add-row .text-input{flex:1;}
+.btn-add{padding:14px 18px;background:var(--surface2);border:1.5px solid var(--border);border-radius:12px;color:var(--text);font-size:.9rem;font-weight:700;cursor:pointer;white-space:nowrap;transition:all .2s;}
+.btn-add:hover{border-color:var(--brand);color:var(--brand);}
+.dest-hint{font-size:.8rem;color:var(--muted);margin-top:8px;}
+
+/* ── QUIZ ── */
+#quiz-section{flex-direction:column;align-items:center;justify-content:center;min-height:calc(100vh - 61px);padding:40px 20px;}
+.progress-bar{width:100%;max-width:560px;height:4px;background:var(--border);border-radius:4px;margin-bottom:40px;overflow:hidden;}
+.progress-fill{height:100%;background:linear-gradient(90deg,var(--brand),var(--accent));border-radius:4px;transition:width .4s ease;}
+.question-card{width:100%;max-width:560px;animation:fadeUp .35s ease both;}
+@keyframes fadeUp{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}
+.q-label{font-size:.75rem;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:var(--brand);margin-bottom:10px;}
+.q-title{font-size:1.75rem;font-weight:700;line-height:1.2;margin-bottom:8px;}
+.q-sub{font-size:.9rem;color:var(--muted);margin-bottom:28px;}
+
+/* ── INPUTS ── */
+.text-input{width:100%;background:var(--surface);border:1.5px solid var(--border);border-radius:12px;padding:14px 18px;font-size:1rem;color:var(--text);outline:none;transition:border-color .2s;}
+.text-input:focus{border-color:var(--brand);}
+.text-input::placeholder{color:var(--muted);}
+.toggle-group{display:flex;gap:12px;flex-wrap:wrap;}
+.toggle-btn{flex:1;min-width:120px;padding:14px 20px;background:var(--surface);border:1.5px solid var(--border);border-radius:12px;color:var(--text);font-size:.95rem;font-weight:600;cursor:pointer;transition:all .2s;text-align:center;}
+.toggle-btn:hover{border-color:var(--brand);}
+.toggle-btn.selected{background:var(--brand);border-color:var(--brand);color:#fff;}
+.chip-grid{display:flex;flex-wrap:wrap;gap:10px;}
+.chip{padding:9px 16px;border:1.5px solid var(--border);border-radius:999px;background:var(--surface);color:var(--text);font-size:.875rem;font-weight:500;cursor:pointer;transition:all .15s;user-select:none;}
+.chip:hover{border-color:var(--brand);}
+.chip.selected{background:var(--brand);border-color:var(--brand);color:#fff;}
+.chip.excluded{background:rgba(255,60,60,.15);border-color:rgba(255,60,60,.5);color:#ff8080;text-decoration:line-through;}
+.chip.disabled{opacity:.4;cursor:not-allowed;}
+.pick-hint{font-size:.8rem;color:var(--muted);margin-top:10px;}
+
+/* ── DUAL RANGE ── */
+.dual-range{position:relative;height:40px;margin-bottom:8px;}
+.dual-range input[type=range]{position:absolute;top:50%;transform:translateY(-50%);width:100%;pointer-events:all;background:transparent;-webkit-appearance:none;height:6px;}
+.dual-range input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;border-radius:50%;background:var(--brand);cursor:pointer;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.3);}
+#range-track{position:absolute;height:6px;top:50%;transform:translateY(-50%);background:var(--border);border-radius:3px;width:100%;}
+#range-fill{position:absolute;height:6px;top:50%;transform:translateY(-50%);background:linear-gradient(90deg,var(--brand),var(--accent));border-radius:3px;}
+input[type=range].single-range{-webkit-appearance:none;width:100%;height:6px;border-radius:3px;background:var(--border);outline:none;cursor:pointer;}
+input[type=range].single-range::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;border-radius:50%;background:var(--brand);cursor:pointer;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.3);}
+
+/* ── NAV ── */
+.nav-row{display:flex;gap:12px;margin-top:28px;align-items:center;}
+.btn-primary{flex:1;padding:15px 24px;background:var(--brand);border:none;border-radius:12px;color:#fff;font-size:1rem;font-weight:700;cursor:pointer;transition:background .2s,transform .1s;}
+.btn-primary:hover{background:var(--brand-dark);}
+.btn-primary:active{transform:scale(.98);}
+.btn-back{padding:15px 20px;background:var(--surface);border:1.5px solid var(--border);border-radius:12px;color:var(--muted);font-size:1rem;cursor:pointer;transition:all .2s;}
+.btn-back:hover{border-color:var(--muted);color:var(--text);}
+.past-travel-group{display:flex;flex-direction:column;gap:10px;}
+.past-input-wrap{position:relative;}
+.past-icon{position:absolute;left:14px;top:50%;transform:translateY(-50%);font-size:1rem;}
+.past-input-wrap .text-input{padding-left:40px;}
+
+
+.btn-sm{padding:14px 18px;background:var(--brand);border:none;border-radius:12px;color:#fff;font-size:.9rem;font-weight:700;cursor:pointer;white-space:nowrap;}
+.btn-sm:hover{background:var(--brand-dark);}
+.error-box{background:rgba(255,60,60,.1);border:1px solid rgba(255,60,60,.3);border-radius:12px;padding:14px 18px;font-size:.88rem;color:#ff8080;margin-top:12px;}
+
+/* ── LOADING ── */
+#loading-section{flex-direction:column;align-items:center;justify-content:center;min-height:calc(100vh - 61px);padding:40px;text-align:center;}
+.spinner{width:56px;height:56px;border:4px solid var(--border);border-top-color:var(--brand);border-radius:50%;animation:spin .8s linear infinite;margin-bottom:24px;}
+@keyframes spin{to{transform:rotate(360deg)}}
+.loading-title{font-size:1.5rem;font-weight:700;margin-bottom:8px;}
+.loading-sub{color:var(--muted);font-size:.95rem;}
+
+/* ── DEST PICKER ── */
+#dest-picker{flex-direction:column;align-items:center;padding:48px 24px;min-height:calc(100vh - 61px);}
+.picker-title{font-size:1.8rem;font-weight:800;margin-bottom:6px;text-align:center;}
+.picker-sub{color:var(--muted);font-size:.95rem;margin-bottom:36px;text-align:center;}
+.dest-cards{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;width:100%;max-width:1020px;}
+@media(max-width:768px){.dest-cards{grid-template-columns:1fr;}}
+.dest-card{background:var(--surface);border:1.5px solid var(--border);border-radius:20px;overflow:hidden;cursor:pointer;transition:all .2s;animation:fadeUp .4s ease both;}
+.dest-card:hover{border-color:var(--brand);transform:translateY(-4px);box-shadow:0 12px 32px rgba(255,107,53,.15);}
+.dest-card-img{width:100%;height:160px;object-fit:cover;display:block;background:var(--surface2);}
+.dest-card-body{padding:18px;}
+.dest-card-name{font-size:1.2rem;font-weight:800;margin-bottom:4px;}
+.dest-card-tag{font-size:.83rem;color:var(--muted);line-height:1.5;margin-bottom:12px;}
+.dest-card-days{display:inline-block;font-size:.78rem;font-weight:700;color:var(--brand);background:rgba(255,107,53,.12);border-radius:999px;padding:4px 12px;margin-bottom:12px;}
+.dest-highlights{list-style:none;display:flex;flex-direction:column;gap:5px;}
+.dest-highlights li{font-size:.82rem;color:var(--muted);display:flex;align-items:center;gap:6px;}
+.dest-highlights li::before{content:"✦";color:var(--brand);font-size:.6rem;}
+.more-btn{margin-top:28px;padding:14px 32px;background:var(--surface);border:1.5px solid var(--border);border-radius:12px;color:var(--muted);font-size:.9rem;font-weight:600;cursor:pointer;transition:all .2s;}
+.more-btn:hover{border-color:var(--brand);color:var(--text);}
+.more-btn:disabled{opacity:.4;cursor:not-allowed;}
+
+/* ── FINE-TUNE ── */
+#fine-tune{flex-direction:column;align-items:center;padding:48px 24px;min-height:calc(100vh - 61px);}
+.fine-tune-card{width:100%;max-width:600px;}
+.fine-section{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:24px;margin-bottom:20px;animation:fadeUp .35s ease both;}
+.fine-section-title{font-size:.75rem;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:var(--brand);margin-bottom:14px;}
+.fine-dest-badge{font-size:1.3rem;font-weight:800;margin-bottom:4px;}
+.fine-dest-tag{font-size:.88rem;color:var(--muted);}
+.days-display{font-size:2rem;font-weight:800;color:var(--brand);text-align:center;margin-bottom:12px;}
+.range-ticks{display:flex;justify-content:space-between;font-size:.72rem;color:var(--muted);margin-top:6px;}
+
+/* ── RESULTS ── */
+#results-section{flex-direction:column;padding:0 0 80px;}
+.results-hero{position:relative;height:300px;overflow:hidden;background:var(--surface);}
+.results-hero img{width:100%;height:100%;object-fit:cover;opacity:.65;}
+.results-hero-overlay{position:absolute;inset:0;background:linear-gradient(to bottom,transparent 25%,var(--bg) 100%);display:flex;flex-direction:column;justify-content:flex-end;padding:32px 40px;}
+.results-dest{font-size:2.6rem;font-weight:800;letter-spacing:-1px;line-height:1.1;margin-bottom:8px;}
+.results-tagline{font-size:1rem;color:rgba(255,255,255,.75);}
+.map-full{width:100%;height:420px;background:var(--surface);}
+#map{width:100%;height:100%;}
+.results-body{max-width:1200px;margin:0 auto;padding:40px 24px 0;display:grid;grid-template-columns:1fr 340px;gap:36px;}
+@media(max-width:900px){.results-body{grid-template-columns:1fr;}}
+.section-title{font-size:.75rem;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:var(--brand);margin-bottom:16px;}
+
+/* ── ITINERARY ── */
+.itinerary-list{display:flex;flex-direction:column;gap:16px;margin-bottom:32px;}
+.location-divider{display:flex;align-items:center;gap:12px;margin:4px 0;}
+.location-divider-name{font-size:.78rem;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--accent);white-space:nowrap;}
+.location-divider-line{flex:1;height:1px;background:var(--border);}
+.day-card{background:var(--surface);border:1px solid var(--border);border-radius:16px;overflow:hidden;}
+.day-header{padding:12px 16px;background:var(--surface2);display:flex;align-items:center;gap:10px;}
+.day-num{width:28px;height:28px;background:var(--brand);border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:.75rem;font-weight:800;color:#fff;flex-shrink:0;}
+.day-title{font-weight:700;font-size:.95rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.day-body{padding:0;}
+
+/* ── ACTIVITY — fixed no-overlap layout ── */
+.activity-item{display:flex;align-items:stretch;border-bottom:1px solid var(--border);overflow:hidden;}
+.activity-item:last-child{border-bottom:none;}
+.act-time{width:86px;flex-shrink:0;padding:14px 8px 14px 14px;}
+.act-time span{display:block;font-size:.68rem;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;line-height:1.4;word-break:keep-all;}
+.act-body{flex:1;min-width:0;padding:12px 10px;}
+.act-name{font-size:.9rem;font-weight:700;margin-bottom:3px;line-height:1.3;}
+.act-desc{font-size:.79rem;color:var(--muted);line-height:1.55;}
+.act-photo{width:88px;flex-shrink:0;align-self:stretch;}
+.act-photo img{width:100%;height:100%;object-fit:cover;display:block;min-height:80px;background:var(--surface2);}
+
+/* ── SUGGESTION BOX ── */
+.suggestion-wrap{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:20px;margin-bottom:32px;}
+.suggestion-wrap .section-title{margin-bottom:12px;}
+.suggestion-row{display:flex;gap:10px;}
+.suggestion-row .text-input{flex:1;padding:12px 16px;}
+.btn-suggest{padding:12px 18px;background:var(--brand);border:none;border-radius:12px;color:#fff;font-size:.88rem;font-weight:700;cursor:pointer;white-space:nowrap;transition:background .2s;}
+.btn-suggest:hover{background:var(--brand-dark);}
+.btn-suggest:disabled{opacity:.5;cursor:not-allowed;}
+
+/* ── PHOTO GRID ── */
+.photo-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:32px;border-radius:12px;overflow:hidden;}
+.photo-grid img{width:100%;aspect-ratio:1;object-fit:cover;transition:opacity .2s;background:var(--surface2);}
+.photo-grid img:hover{opacity:.85;}
+
+/* ── RESTAURANTS ── */
+.restaurant-btn-wrap{margin-bottom:32px;}
+.btn-restaurants{width:100%;padding:14px;background:var(--surface);border:1.5px solid var(--border);border-radius:12px;color:var(--text);font-size:.95rem;font-weight:600;cursor:pointer;transition:all .2s;display:flex;align-items:center;justify-content:center;gap:8px;}
+.btn-restaurants:hover{border-color:var(--brand);color:var(--brand);}
+.btn-restaurants:disabled{opacity:.5;cursor:not-allowed;}
+.rest-location-group{background:var(--surface);border:1px solid var(--border);border-radius:14px;overflow:hidden;margin-top:12px;}
+.rest-location-header{padding:12px 16px;background:var(--surface2);font-size:.78rem;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--accent);}
+.rest-item{display:flex;align-items:flex-start;gap:12px;padding:12px 16px;border-bottom:1px solid var(--border);}
+.rest-item:last-child{border-bottom:none;}
+.rest-img{width:64px;height:64px;flex-shrink:0;border-radius:8px;object-fit:cover;background:var(--surface2);}
+.rest-info{flex:1;min-width:0;}
+.rest-name{font-size:.92rem;font-weight:700;margin-bottom:2px;}
+.rest-meta{font-size:.76rem;color:var(--brand);margin-bottom:4px;}
+.rest-desc{font-size:.79rem;color:var(--muted);line-height:1.5;}
+
+/* ── SIDEBAR ── */
+.sidebar{display:flex;flex-direction:column;gap:18px;}
+.info-card{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:20px;}
+.stat-row{display:flex;justify-content:space-between;align-items:flex-start;padding:9px 0;border-bottom:1px solid var(--border);font-size:.85rem;gap:12px;}
+.stat-row:last-child{border-bottom:none;}
+.stat-label{color:var(--muted);flex-shrink:0;}
+.stat-value{font-weight:600;text-align:right;}
+.cost-row{display:flex;justify-content:space-between;align-items:center;padding:8px 0;font-size:.88rem;border-bottom:1px solid var(--border);}
+.cost-row:last-child{border-bottom:none;padding-top:12px;}
+.cost-label{color:var(--muted);}
+.cost-value{font-weight:600;}
+.cost-total{font-size:1rem;font-weight:800;color:var(--brand);}
+.things-list{display:flex;flex-direction:column;}
+.thing-item{display:flex;align-items:flex-start;gap:10px;font-size:.86rem;padding:8px 0;border-bottom:1px solid var(--border);}
+.thing-item:last-child{border-bottom:none;}
+.thing-icon{font-size:.95rem;flex-shrink:0;margin-top:1px;}
+.booking-card{background:linear-gradient(135deg,var(--surface2),var(--surface));border:1px solid var(--border);border-radius:16px;padding:20px;}
+.booking-card-title{font-size:.75rem;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:var(--brand);margin-bottom:14px;}
+.booking-name{font-size:1rem;font-weight:800;margin-bottom:4px;}
+.booking-note{font-size:.82rem;color:var(--muted);margin-bottom:14px;line-height:1.5;}
+.booking-links{display:flex;flex-direction:column;gap:8px;}
+.booking-link{display:block;text-align:center;padding:11px 16px;border-radius:10px;font-size:.87rem;font-weight:700;text-decoration:none;transition:opacity .2s;}
+.booking-link:hover{opacity:.85;}
+.booking-link.primary{background:var(--brand);color:#fff;}
+.booking-link.secondary{background:var(--surface2);border:1px solid var(--border);color:var(--text);}
+.tip-box{background:rgba(255,107,53,.1);border:1px solid rgba(255,107,53,.3);border-radius:12px;padding:14px 16px;font-size:.84rem;line-height:1.65;}
+.tip-box strong{color:var(--brand);}
+.time-box{background:rgba(123,97,255,.1);border:1px solid rgba(123,97,255,.3);border-radius:12px;padding:14px 16px;font-size:.84rem;line-height:1.65;}
+.time-box strong{color:var(--accent);}
+.results-nav{display:flex;gap:12px;justify-content:center;margin-top:48px;flex-wrap:wrap;padding:0 24px;}
+.results-nav button{padding:13px 28px;border-radius:12px;font-size:.9rem;font-weight:600;cursor:pointer;transition:all .2s;}
+.btn-ghost{background:var(--surface);border:1.5px solid var(--border);color:var(--muted);}
+.btn-ghost:hover{border-color:var(--brand);color:var(--text);}
+</style>
+</head>
+<body>
+
+<header class="app-header">
+  <div class="logo">time<em>to</em>go</div>
+  <div style="font-size:.8rem;color:var(--muted)">AI travel planning</div>
+</header>
+
+<!-- INTRO -->
+<section id="intro-screen" class="screen active">
+  <div class="intro-title">Where will you go <em>next?</em></div>
+  <div class="intro-sub">Answer a few quick questions and we'll build your perfect trip — with maps, photos, and a day-by-day itinerary.</div>
+  <div class="intent-cards">
+    <div class="intent-card" onclick="selectIntent('inspired')">
+      <div class="intent-icon">✨</div>
+      <div class="intent-label">Inspire me</div>
+      <div class="intent-desc">I'm open — show me three trips I'd love based on my travel style.</div>
+    </div>
+    <div class="intent-card" onclick="selectIntent('specific')">
+      <div class="intent-icon">📍</div>
+      <div class="intent-label">I know where I'm going</div>
+      <div class="intent-desc">I have a destination in mind — help me plan the perfect itinerary for it.</div>
+    </div>
+  </div>
+</section>
+
+<!-- DEST BUILDER (specific path) -->
+<section id="dest-builder" class="screen">
+  <div class="dest-builder-card">
+    <div class="q-label">Where are you going?</div>
+    <div class="q-title">Add your destinations</div>
+    <div class="q-sub">Type a country or city and press Add. You can include multiple stops.</div>
+    <div class="dest-tags" id="dest-tags"></div>
+    <div class="dest-add-row">
+      <input type="text" class="text-input" id="dest-input" placeholder="e.g. Japan, Barcelona, New Zealand…">
+      <button class="btn-add" onclick="addDestination()">+ Add</button>
+    </div>
+    <div class="dest-hint" id="dest-hint">Add at least one destination to continue.</div>
+    <div class="nav-row" style="margin-top:28px;">
+      <button class="btn-back" onclick="showScreen('intro-screen')">←</button>
+      <button class="btn-primary" onclick="proceedFromDestBuilder()">Next →</button>
+    </div>
+  </div>
+</section>
+
+<!-- QUIZ -->
+<section id="quiz-section" class="screen">
+  <div class="progress-bar"><div class="progress-fill" id="progress-fill" style="width:0%"></div></div>
+  <div class="question-card" id="question-card"></div>
+</section>
+
+
+<!-- LOADING -->
+<section id="loading-section" class="screen">
+  <div class="spinner"></div>
+  <div class="loading-title" id="loading-title">Searching the globe…</div>
+  <div class="loading-sub" id="loading-sub">Finding your perfect match ✨</div>
+</section>
+
+<!-- DEST PICKER (inspired path) -->
+<section id="dest-picker" class="screen">
+  <div class="picker-title" id="picker-title">Three trips made for you</div>
+  <div class="picker-sub">Pick the one that speaks to you — you can fine-tune it next.</div>
+  <div class="dest-cards" id="dest-cards"></div>
+  <button class="more-btn" id="more-btn" onclick="generateMoreDestinations()">✦ Not feeling it? Show me 3 more →</button>
+</section>
+
+<!-- FINE-TUNE -->
+<section id="fine-tune" class="screen">
+  <div class="fine-tune-card" id="fine-tune-card"></div>
+</section>
+
+<!-- RESULTS -->
+<section id="results-section" class="screen">
+  <div class="results-hero">
+    <img id="hero-img" src="" alt="destination">
+    <div class="results-hero-overlay">
+      <div class="results-dest" id="results-dest"></div>
+      <div class="results-tagline" id="results-tagline"></div>
+    </div>
+  </div>
+  <div class="map-full"><div id="map"></div></div>
+  <div class="results-body">
+    <div>
+      <div class="section-title">Your Itinerary</div>
+      <div class="itinerary-list" id="itinerary-list"></div>
+
+      <div class="suggestion-wrap">
+        <div class="section-title">Want to tweak your itinerary?</div>
+        <div class="suggestion-row">
+          <input type="text" class="text-input" id="suggestion-input" placeholder="e.g. Add a day in Barcelona, more food experiences, skip museums…">
+          <button class="btn-suggest" id="suggestion-btn" onclick="applySuggestion()">Update →</button>
+        </div>
+      </div>
+
+      <div class="section-title">Photos</div>
+      <div class="photo-grid" id="photo-grid"></div>
+
+      <div class="restaurant-btn-wrap">
+        <button class="btn-restaurants" id="rest-btn" onclick="generateRestaurants()">🍽 Get restaurant picks for this trip</button>
+        <div id="restaurant-list"></div>
+      </div>
+    </div>
+    <div class="sidebar">
+      <div id="airline-card-wrap"></div>
+      <div id="accom-card-wrap"></div>
+      <div class="info-card"><div class="section-title">Logistics</div><div id="logistics-list"></div></div>
+      <div class="info-card"><div class="section-title">Estimated Costs</div><div id="cost-list"></div></div>
+      <div class="info-card"><div class="section-title">Things To Do</div><div class="things-list" id="things-list"></div></div>
+      <div class="time-box" id="time-box" style="display:none"></div>
+      <div class="tip-box" id="tip-box"></div>
+    </div>
+  </div>
+  <div class="results-nav">
+    <button class="btn-ghost" id="back-to-picker-btn" onclick="goBackToPicker()">← Explore other destinations</button>
+    <button class="btn-ghost" onclick="restart()">Start over</button>
+  </div>
+</section>
+
+<script>
+// ── CONSTANTS ──────────────────────────────────────────────────────────────
+const TRAVEL_STYLES=["Beach & Sun","Mountains & Hiking","City Exploring","Food & Restaurants","Nightlife","History & Museums","Art & Architecture","Wildlife & Nature","Road Trips","Wellness & Spa","Local Markets","Off the Beaten Path","Theme Parks","Water Sports","Skiing & Snow","Festivals & Events"];
+const REGIONS=[{label:"🌍  Anywhere in the world",value:"anywhere"},{label:"🏛  Europe",value:"Europe"},{label:"🗽  North America",value:"North America"},{label:"🌴  Caribbean & Central America",value:"Caribbean and Central America"},{label:"🌎  South America",value:"South America"},{label:"🌍  Africa",value:"Africa"},{label:"🏯  Asia",value:"Asia"},{label:"🦘  Oceania & Pacific",value:"Oceania and the Pacific"},{label:"🕌  Middle East",value:"Middle East"}];
+const MOBILITY_OPTIONS=[{icon:"🏠",label:"Stay & explore",sub:"One home base — deep dive into one city or region",value:"one_base"},{icon:"🚂",label:"Mix it up",sub:"2–3 spots with travel days in between",value:"few_spots"},{icon:"🌀",label:"Keep moving",sub:"New destination every 2–3 days — pack light!",value:"always_moving"}];
+
+// ── STATE ──────────────────────────────────────────────────────────────────
+let intent=null; // 'inspired' | 'specific'
+let specificDestinations=[]; // ['Tokyo, Japan', 'Kyoto, Japan']
+let answers={}, currentQ=0;
+let destinations=[], shownDestNames=[], chosenDest=null;
+let fineTune={days:7,excludedTypes:new Set()};
+let leafletMap=null, currentItinerary=null, currentDestName='';
+
+// Dynamic question list based on intent
+let QUESTIONS=[];
+const QUESTIONS_INSPIRED=[
+  {id:'origin',    render:renderOrigin},
+  {id:'duration',  render:renderDuration},
+  {id:'styles',    render:renderStyles},
+  {id:'party',     render:renderParty},
+  {id:'budget',    render:renderBudget},
+  {id:'region',    render:renderRegion},
+  {id:'mobility',  render:renderMobility},
+  {id:'pastTravel',render:renderPastTravel},
+];
+const QUESTIONS_SPECIFIC=[
+  {id:'origin',    render:renderOrigin},
+  {id:'duration',  render:renderDuration},
+  {id:'styles',    render:renderStyles},
+  {id:'party',     render:renderParty},
+  {id:'budget',    render:renderBudget},
+  {id:'mobility',  render:renderMobility},
+  {id:'pastTravel',render:renderPastTravel},
+];
+
+// ── SCREENS ────────────────────────────────────────────────────────────────
+function showScreen(id){
+  document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  window.scrollTo(0,0);
+}
+
+// ── INTENT SPLIT ───────────────────────────────────────────────────────────
+function selectIntent(i){
+  intent=i;
+  if(i==='inspired'){
+    QUESTIONS=QUESTIONS_INSPIRED;
+    showScreen('quiz-section');
+    showQuestion(0);
+  } else {
+    showScreen('dest-builder');
+    document.getElementById('dest-input').focus();
+  }
+}
+
+// ── DESTINATION BUILDER ────────────────────────────────────────────────────
+function addDestination(){
+  const inp=document.getElementById('dest-input');
+  const val=inp.value.trim();
+  if(!val)return;
+  if(specificDestinations.length>=6){document.getElementById('dest-hint').textContent='Max 6 destinations.';return;}
+  specificDestinations.push(val);
+  inp.value='';
+  renderDestTags();
+  document.getElementById('dest-hint').textContent=`${specificDestinations.length} destination${specificDestinations.length>1?'s':''} added.`;
+}
+document.addEventListener('keydown',e=>{
+  if(e.key==='Enter'&&document.getElementById('dest-builder').classList.contains('active')){addDestination();}
+});
+function removeDestination(i){specificDestinations.splice(i,1);renderDestTags();}
+function renderDestTags(){
+  const c=document.getElementById('dest-tags');c.innerHTML='';
+  specificDestinations.forEach((d,i)=>{
+    const t=document.createElement('div');t.className='dest-tag';
+    t.innerHTML=`${d}<button onclick="removeDestination(${i})">×</button>`;
+    c.appendChild(t);
+  });
+}
+function proceedFromDestBuilder(){
+  if(specificDestinations.length===0){document.getElementById('dest-hint').style.color='var(--brand)';return;}
+  QUESTIONS=QUESTIONS_SPECIFIC;
+  showScreen('quiz-section');
+  showQuestion(0);
+}
+
+// ── QUIZ ───────────────────────────────────────────────────────────────────
+function showQuestion(idx){
+  currentQ=idx;
+  const total=QUESTIONS.length;
+  document.getElementById('progress-fill').style.width=Math.round((idx/total)*100)+'%';
+  const card=document.getElementById('question-card');card.innerHTML='';
+  QUESTIONS[idx].render(card,idx+1,total);
+}
+function qH(card,num,total,title,sub){
+  card.innerHTML=`<div class="q-label">Question ${num} of ${total}</div><div class="q-title">${title}</div>${sub?`<div class="q-sub">${sub}</div>`:''}`;
+}
+function navRow(card,onNext,hideBack=false){
+  const row=document.createElement('div');row.className='nav-row';
+  if(!hideBack&&currentQ>0){const b=document.createElement('button');b.className='btn-back';b.textContent='←';b.onclick=()=>showQuestion(currentQ-1);row.appendChild(b);}
+  const n=document.createElement('button');n.className='btn-primary';
+  n.textContent=currentQ===QUESTIONS.length-1?'Find my trips →':'Next →';
+  n.onclick=onNext;row.appendChild(n);card.appendChild(row);
+}
+
+function renderOrigin(card,num,total){
+  qH(card,num,total,'Where are you flying from?','City or airport code works.');
+  const inp=document.createElement('input');inp.type='text';inp.className='text-input';
+  inp.placeholder='e.g. New York, LAX, Chicago…';inp.value=answers.origin?.city||'';card.appendChild(inp);
+  const g=document.createElement('div');g.style.height='16px';card.appendChild(g);
+  const sl=document.createElement('div');sl.className='q-sub';sl.textContent='Are you okay with a connecting flight?';sl.style.marginBottom='10px';card.appendChild(sl);
+  const grp=document.createElement('div');grp.className='toggle-group';
+  ['Yes, no problem','Nonstop only'].forEach((lbl,i)=>{
+    const b=document.createElement('button');b.className='toggle-btn'+(answers.origin?.connecting===(i===0)?' selected':'');
+    b.textContent=lbl;b.onclick=()=>{grp.querySelectorAll('.toggle-btn').forEach(x=>x.classList.remove('selected'));b.classList.add('selected');};
+    grp.appendChild(b);
+  });card.appendChild(grp);
+  navRow(card,()=>{
+    const city=inp.value.trim();if(!city){inp.style.borderColor='var(--brand)';inp.focus();return;}
+    const sel=grp.querySelector('.selected');if(!sel)return;
+    answers.origin={city,connecting:sel.textContent==='Yes, no problem'};showQuestion(currentQ+1);
+  },intent==='specific'?false:true);
+}
+
+function renderDuration(card,num,total){
+  qH(card,num,total,'How long is your trip?','Drag to set a range — minimum to maximum days.');
+  const MIN=2,MAX=21;let lo=answers.duration?.min??4,hi=answers.duration?.max??10;
+  const disp=document.createElement('div');
+  disp.style.cssText='text-align:center;font-size:1.6rem;font-weight:800;color:var(--brand);margin-bottom:20px;';
+  const setD=()=>{disp.textContent=lo===hi?`${lo} days`:`${lo}–${hi} days`;};setD();card.appendChild(disp);
+  const wrap=document.createElement('div');wrap.className='dual-range';
+  wrap.innerHTML='<div id="range-track"></div><div id="range-fill"></div>';
+  const mkS=v=>{const s=document.createElement('input');s.type='range';s.min=MIN;s.max=MAX;s.value=v;return s;};
+  const sL=mkS(lo),sH=mkS(hi);
+  // Start with hi on top; pointerdown brings active thumb to front
+  sL.style.zIndex='3';sH.style.zIndex='4';
+  sL.addEventListener('pointerdown',()=>{sL.style.zIndex='5';sH.style.zIndex='3';});
+  sH.addEventListener('pointerdown',()=>{sH.style.zIndex='5';sL.style.zIndex='3';});
+  const upd=()=>{
+    const r=MAX-MIN,lp=((lo-MIN)/r)*100,rp=((hi-MIN)/r)*100;
+    wrap.querySelector('#range-fill').style.cssText=`position:absolute;height:6px;top:50%;transform:translateY(-50%);left:${lp}%;right:${100-rp}%;background:linear-gradient(90deg,var(--brand),var(--accent));border-radius:3px;`;
+  };
+  sL.oninput=()=>{lo=Math.min(+sL.value,hi);sL.value=lo;setD();upd();};
+  sH.oninput=()=>{hi=Math.max(+sH.value,lo);sH.value=hi;setD();upd();};
+  wrap.appendChild(sL);wrap.appendChild(sH);card.appendChild(wrap);upd();
+  const tks=document.createElement('div');tks.style.cssText='display:flex;justify-content:space-between;font-size:.75rem;color:var(--muted);margin-bottom:28px;';
+  tks.innerHTML=`<span>${MIN}d</span><span>1 week</span><span>2 weeks</span><span>${MAX}d</span>`;card.appendChild(tks);
+  navRow(card,()=>{answers.duration={min:lo,max:hi};showQuestion(currentQ+1);});
+}
+
+function renderStyles(card,num,total){
+  qH(card,num,total,'What do you love doing on a trip?',null);
+  const hint=document.createElement('div');hint.className='pick-hint';hint.style.marginBottom='16px';hint.textContent='Pick exactly 3.';card.appendChild(hint);
+  const sel=new Set(answers.styles||[]);
+  const grid=document.createElement('div');grid.className='chip-grid';
+  TRAVEL_STYLES.forEach(s=>{
+    const c=document.createElement('div');c.className='chip'+(sel.has(s)?' selected':'');c.textContent=s;
+    c.onclick=()=>{
+      if(c.classList.contains('selected')){c.classList.remove('selected');sel.delete(s);}
+      else{if(sel.size>=3)return;c.classList.add('selected');sel.add(s);}
+      hint.textContent=(3-sel.size)===0?'✓ Great picks!':`Pick ${3-sel.size} more.`;
+      grid.querySelectorAll('.chip:not(.selected)').forEach(x=>x.classList.toggle('disabled',sel.size>=3));
+    };grid.appendChild(c);
+  });card.appendChild(grid);
+  navRow(card,()=>{if(sel.size<3){hint.style.color='var(--brand)';hint.textContent='Please pick 3.';return;}answers.styles=[...sel];showQuestion(currentQ+1);});
+}
+
+function renderParty(card,num,total){
+  qH(card,num,total,"Who's coming with you?",null);
+  const opts=[{l:'🧑 Solo',v:'solo'},{l:'💑 Couple',v:'couple'},{l:'👯 Friends group',v:'friends'},{l:'👨‍👩‍👧 Family w/ young kids',v:'family_kids'},{l:'👨‍👩‍👦‍👦 Family w/ teens',v:'family_teens'}];
+  const grp=document.createElement('div');grp.className='toggle-group';grp.style.flexDirection='column';
+  opts.forEach(o=>{
+    const b=document.createElement('button');b.className='toggle-btn'+(answers.party===o.v?' selected':'');b.textContent=o.l;b.style.textAlign='left';
+    b.onclick=()=>{grp.querySelectorAll('.toggle-btn').forEach(x=>x.classList.remove('selected'));b.classList.add('selected');answers.party=o.v;};
+    grp.appendChild(b);
+  });card.appendChild(grp);
+  navRow(card,()=>{if(!answers.party)return;showQuestion(currentQ+1);});
+}
+
+function renderBudget(card,num,total){
+  qH(card,num,total,"What's your budget?",null);
+  const opts=[{l:'🎒 Budget explorer',s:'Hostels, street food, free attractions',v:'budget'},{l:'✈️ Mid-range comfort',s:'Hotels, nice restaurants, paid tours',v:'midrange'},{l:'🥂 Treat yourself',s:'Luxury stays, fine dining, private experiences',v:'luxury'}];
+  const grp=document.createElement('div');grp.className='toggle-group';grp.style.flexDirection='column';
+  opts.forEach(o=>{
+    const b=document.createElement('button');b.className='toggle-btn'+(answers.budget===o.v?' selected':'');
+    b.innerHTML=`<div>${o.l}</div><div style="font-size:.78rem;font-weight:400;color:var(--muted);margin-top:3px">${o.s}</div>`;b.style.textAlign='left';
+    b.onclick=()=>{grp.querySelectorAll('.toggle-btn').forEach(x=>x.classList.remove('selected'));b.classList.add('selected');answers.budget=o.v;};
+    grp.appendChild(b);
+  });card.appendChild(grp);
+  navRow(card,()=>{if(!answers.budget)return;showQuestion(currentQ+1);});
+}
+
+function renderRegion(card,num,total){
+  qH(card,num,total,'Where do you want to explore?',"We'll suggest 3 trips tailored to your pick.");
+  const grp=document.createElement('div');grp.className='toggle-group';grp.style.flexDirection='column';
+  REGIONS.forEach(r=>{
+    const b=document.createElement('button');b.className='toggle-btn'+(answers.region===r.value?' selected':'');b.textContent=r.label;b.style.textAlign='left';
+    b.onclick=()=>{grp.querySelectorAll('.toggle-btn').forEach(x=>x.classList.remove('selected'));b.classList.add('selected');answers.region=r.value;};
+    grp.appendChild(b);
+  });card.appendChild(grp);
+  navRow(card,()=>{if(!answers.region)return;showQuestion(currentQ+1);});
+}
+
+function renderMobility(card,num,total){
+  qH(card,num,total,'How do you like to travel?','This shapes how many spots we build into your itinerary.');
+  const grp=document.createElement('div');grp.className='toggle-group';grp.style.flexDirection='column';
+  MOBILITY_OPTIONS.forEach(o=>{
+    const b=document.createElement('button');b.className='toggle-btn'+(answers.mobility===o.value?' selected':'');
+    b.innerHTML=`<div style="font-size:1.05rem;margin-bottom:3px">${o.icon} ${o.label}</div><div style="font-size:.78rem;font-weight:400;color:var(--muted)">${o.sub}</div>`;b.style.textAlign='left';
+    b.onclick=()=>{grp.querySelectorAll('.toggle-btn').forEach(x=>x.classList.remove('selected'));b.classList.add('selected');answers.mobility=o.value;};
+    grp.appendChild(b);
+  });card.appendChild(grp);
+  navRow(card,()=>{if(!answers.mobility)return;showQuestion(currentQ+1);});
+}
+
+function renderPastTravel(card,num,total){
+  qH(card,num,total,'Tell us about past trips.','This helps us nail your vibe.');
+  const fields=[{icon:'✅',placeholder:'A trip I loved… (one sentence)',key:'good1'},{icon:'✅',placeholder:'Another trip I loved…',key:'good2'},{icon:'✅',placeholder:'One more great trip…',key:'good3'},{icon:'❌',placeholder:'A trip that missed the mark…',key:'bad1'}];
+  const prev=answers.pastTravel||{};
+  const grp=document.createElement('div');grp.className='past-travel-group';
+  const inputs={};
+  fields.forEach(f=>{
+    const w=document.createElement('div');w.className='past-input-wrap';
+    const ic=document.createElement('span');ic.className='past-icon';ic.textContent=f.icon;
+    const i=document.createElement('input');i.type='text';i.className='text-input';i.placeholder=f.placeholder;i.value=prev[f.key]||'';
+    w.appendChild(ic);w.appendChild(i);grp.appendChild(w);inputs[f.key]=i;
+  });card.appendChild(grp);
+  navRow(card,()=>{
+    const vals={};let ok=true;
+    for(const[k,i]of Object.entries(inputs)){vals[k]=i.value.trim();if(!vals[k]){i.style.borderColor='var(--brand)';i.focus();ok=false;break;}}
+    if(!ok)return;answers.pastTravel=vals;if(intent==='specific')generateSpecificItinerary();else generateDestinations();
+  });
+}
+
+// ── API GATE (removed — key is server-side) ────────────────────────────────
+function submitApiKey(){
+  if(intent==='specific') generateSpecificItinerary();
+  else generateDestinations();
+}
+function showErr(id,msg){const el=document.getElementById(id);el.textContent=msg;el.style.display='block';}
+
+// ── LOADING ────────────────────────────────────────────────────────────────
+const DEST_MSGS=[['Searching the globe…','Matching trips to your vibe ✨'],['Consulting the travel gods…','This is going to be good 🌍'],['Almost there…','Picking three perfect destinations 🗺️']];
+const ITIN_MSGS=[['Building your itinerary…',"This one's going to be special 🌟"],['Mapping the perfect route…','Pinning hidden gems 📍'],['Checking local secrets…','Almost ready ✨']];
+let _lt=null;
+function cycleLoading(msgs,i=0){
+  document.getElementById('loading-title').textContent=msgs[i%msgs.length][0];
+  document.getElementById('loading-sub').textContent=msgs[i%msgs.length][1];
+  _lt=setTimeout(()=>cycleLoading(msgs,i+1),2200);return _lt;
+}
+
+// ── INSPIRED PATH ──────────────────────────────────────────────────────────
+async function generateDestinations(){
+  showScreen('loading-section');
+  const timer=cycleLoading(DEST_MSGS);
+  try{
+    const data=await callClaude(buildDestPrompt(answers,shownDestNames),1400);
+    clearTimeout(timer);
+    const json=parseJSON(data.content[0].text);
+    destinations=json.destinations;
+    shownDestNames=[...shownDestNames,...destinations.map(d=>d.name)];
+    renderPicker(destinations,false);
+  }catch(e){clearTimeout(timer);alert('Error: '+e.message);}
+}
+async function generateMoreDestinations(){
+  const btn=document.getElementById('more-btn');btn.disabled=true;btn.textContent='Loading…';
+  showScreen('loading-section');
+  const timer=cycleLoading(DEST_MSGS);
+  try{
+    const data=await callClaude(buildDestPrompt(answers,shownDestNames),1400);
+    clearTimeout(timer);
+    const json=parseJSON(data.content[0].text);
+    destinations=json.destinations;
+    shownDestNames=[...shownDestNames,...destinations.map(d=>d.name)];
+    renderPicker(destinations,true);
+  }catch(e){clearTimeout(timer);showScreen('dest-picker');btn.disabled=false;btn.textContent='✦ Not feeling it? Show me 3 more →';alert('Error: '+e.message);}
+}
+function mobilityInstruction(m){
+  if(m==='one_base')return 'ONE primary location. Day trips nearby are fine but traveler sleeps in one base.';
+  if(m==='few_spots')return '2–3 distinct locations. Include transit days. Each location gets at least 2 full days.';
+  return '3–5 locations, ~2 days each. Include transit days.';
+}
+function buildDestPrompt(a,exclude){
+  const pt=a.pastTravel;
+  const region=a.region==='anywhere'?'anywhere in the world':`in ${a.region}`;
+  const excl=exclude.length?`\nDo NOT suggest: ${exclude.join(', ')}.`:'';
+  const mob=a.mobility==='one_base'?'Destinations rich enough for a deep dive in one place.'
+    :a.mobility==='few_spots'?'Destinations/regions where visiting 2–3 spots makes sense.'
+    :'Regions with multiple compelling stops close together.';
+  return `You are a creative travel planner. Suggest exactly 3 diverse destinations ${region}.${excl}
+
+PROFILE: Flying from ${a.origin.city} | ${a.duration.min}–${a.duration.max} days | ${a.styles.join(', ')} | ${a.party} | ${a.budget}
+Movement: ${mob}
+Loved: "${pt.good1}" / "${pt.good2}" / "${pt.good3}" | Disliked: "${pt.bad1}"
+
+Return ONLY JSON:
+\`\`\`json
+{"destinations":[{"id":"d1","name":"City, Country","tagline":"One evocative sentence.","suggestedDays":7,"highlights":["h1","h2","h3"],"activityTypes":["t1","t2","t3","t4","t5"],"heroImageQuery":"${a.region!=='anywhere'?a.region+' ':''}travel destination photo","lat":0.0,"lng":0.0}]}
+\`\`\`
+3 very different destinations. Budget: ${a.budget}. Party: ${a.party}.`;
+}
+function renderPicker(dests,isMore){
+  document.getElementById('picker-title').textContent=isMore?'Three more options for you':'Three trips made for you';
+  const btn=document.getElementById('more-btn');btn.disabled=false;btn.textContent='✦ Not feeling it? Show me 3 more →';
+  const container=document.getElementById('dest-cards');container.innerHTML='';
+  dests.forEach((d,i)=>{
+    const card=document.createElement('div');card.className='dest-card';card.style.animationDelay=(i*.1)+'s';
+    card.innerHTML=`<img class="dest-card-img" src="${imgUrl(d.name+' '+d.heroImageQuery,600,320)}" alt="${d.name}" onerror="this.src='${fallbackImg(d.name,600,320)}'"><div class="dest-card-body"><div class="dest-card-name">${d.name}</div><div class="dest-card-tag">${d.tagline}</div><div class="dest-card-days">~${d.suggestedDays} days recommended</div><ul class="dest-highlights">${d.highlights.map(h=>`<li>${h}</li>`).join('')}</ul></div>`;
+    card.onclick=()=>{chosenDest=d;showFineTune(d);};
+    container.appendChild(card);
+  });
+  showScreen('dest-picker');
+}
+
+// ── SPECIFIC PATH ──────────────────────────────────────────────────────────
+async function generateSpecificItinerary(){
+  // For specific path: show a simplified fine-tune (just duration), then generate
+  chosenDest={
+    name:specificDestinations.join(', '),
+    tagline:`Your custom trip to ${specificDestinations.join(', ')}`,
+    suggestedDays:answers.duration?.max||7,
+    activityTypes:answers.styles||[],
+    lat:0, lng:0
+  };
+  showFineTuneSpecific();
+}
+function showFineTuneSpecific(){
+  const dest=chosenDest;
+  fineTune={days:Math.min(dest.suggestedDays,answers.duration?.max||14),excludedTypes:new Set()};
+  const card=document.getElementById('fine-tune-card');card.innerHTML='';
+  const badge=document.createElement('div');badge.className='fine-section';
+  badge.innerHTML=`<div class="fine-section-title">Your Destinations</div><div class="fine-dest-badge">${specificDestinations.join(' → ')}</div><div class="fine-dest-tag">Let's build your perfect itinerary.</div>`;
+  card.appendChild(badge);
+  const durS=document.createElement('div');durS.className='fine-section';
+  const MIN=answers.duration?.min||2,MAX=answers.duration?.max||21;
+  let days=Math.min(Math.max(dest.suggestedDays,MIN),MAX);
+  durS.innerHTML=`<div class="fine-section-title">Trip Length</div><div class="days-display" id="ft-days">${days} days</div><input type="range" class="single-range" id="ft-slider" min="${MIN}" max="${MAX}" value="${days}"><div class="range-ticks"><span>${MIN}d</span><span>${MAX}d</span></div>`;
+  card.appendChild(durS);
+  setTimeout(()=>{const s=document.getElementById('ft-slider');s.oninput=()=>{days=+s.value;fineTune.days=days;document.getElementById('ft-days').textContent=days+' days';};},0);
+  const skipS=document.createElement('div');skipS.className='fine-section';
+  skipS.innerHTML=`<div class="fine-section-title">Anything You'd Rather Skip?</div>`;
+  const inp=document.createElement('input');inp.type='text';inp.className='text-input';inp.placeholder='e.g. guided tours, museums, beach clubs… (optional)';
+  skipS.appendChild(inp);card.appendChild(skipS);
+  const nav=document.createElement('div');nav.className='nav-row';
+  const back=document.createElement('button');back.className='btn-back';back.textContent='←';back.onclick=()=>showScreen('quiz-section');
+  const go=document.createElement('button');go.className='btn-primary';go.textContent='Build my itinerary →';
+  go.onclick=()=>{
+    fineTune.days=+document.getElementById('ft-slider').value;
+    fineTune.skipText=inp.value.trim();
+    generateItinerary();
+  };
+  nav.appendChild(back);nav.appendChild(go);card.appendChild(nav);
+  showScreen('fine-tune');
+}
+
+// ── FINE-TUNE (inspired path) ──────────────────────────────────────────────
+function showFineTune(dest){
+  fineTune={days:dest.suggestedDays,excludedTypes:new Set()};
+  const card=document.getElementById('fine-tune-card');card.innerHTML='';
+  const badge=document.createElement('div');badge.className='fine-section';
+  badge.innerHTML=`<div class="fine-section-title">Your Pick</div><div class="fine-dest-badge">${dest.name}</div><div class="fine-dest-tag">${dest.tagline}</div>`;
+  card.appendChild(badge);
+  const durS=document.createElement('div');durS.className='fine-section';
+  const MIN=answers.duration.min,MAX=answers.duration.max;
+  let days=Math.min(Math.max(dest.suggestedDays,MIN),MAX);
+  durS.innerHTML=`<div class="fine-section-title">Adjust Trip Length</div><div class="days-display" id="ft-days">${days} days</div><input type="range" class="single-range" id="ft-slider" min="${MIN}" max="${MAX}" value="${days}"><div class="range-ticks"><span>${MIN}d</span><span>${MAX}d</span></div>`;
+  card.appendChild(durS);
+  setTimeout(()=>{const s=document.getElementById('ft-slider');s.oninput=()=>{days=+s.value;fineTune.days=days;document.getElementById('ft-days').textContent=days+' days';};},0);
+  const actS=document.createElement('div');actS.className='fine-section';
+  actS.innerHTML=`<div class="fine-section-title">Anything You'd Rather Skip?</div><div class="pick-hint" style="margin-bottom:14px">Tap to exclude from your itinerary.</div>`;
+  const cg=document.createElement('div');cg.className='chip-grid';
+  dest.activityTypes.forEach(t=>{
+    const c=document.createElement('div');c.className='chip';c.textContent=t;
+    c.onclick=()=>{if(fineTune.excludedTypes.has(t)){fineTune.excludedTypes.delete(t);c.classList.remove('excluded');}else{fineTune.excludedTypes.add(t);c.classList.add('excluded');}};
+    cg.appendChild(c);
+  });actS.appendChild(cg);card.appendChild(actS);
+  const nav=document.createElement('div');nav.className='nav-row';
+  const back=document.createElement('button');back.className='btn-back';back.textContent='← Different trip';back.onclick=()=>showScreen('dest-picker');
+  const go=document.createElement('button');go.className='btn-primary';go.textContent='Build my itinerary →';
+  go.onclick=()=>{fineTune.days=+document.getElementById('ft-slider').value;generateItinerary();};
+  nav.appendChild(back);nav.appendChild(go);card.appendChild(nav);
+  showScreen('fine-tune');
+}
+
+// ── GENERATE ITINERARY ─────────────────────────────────────────────────────
+async function generateItinerary(){
+  showScreen('loading-section');
+  const timer=cycleLoading(ITIN_MSGS);
+  try{
+    const data=await callClaude(buildItinPrompt(answers,chosenDest,fineTune),8000);
+    clearTimeout(timer);
+    currentItinerary=parseJSON(data.content[0].text);
+    renderResults(currentItinerary);
+  }catch(e){clearTimeout(timer);showScreen('fine-tune');alert('Error: '+e.message);}
+}
+
+function buildItinPrompt(a,dest,ft){
+  const excl=[...ft.excludedTypes];
+  const pt=a.pastTravel;
+  const mobInstr=mobilityInstruction(a.mobility||'one_base');
+  const destStr=intent==='specific'?specificDestinations.join(', '):dest.name;
+  return `You are a creative travel planner. Build a ${ft.days}-day itinerary for: ${destStr}.
+
+MOBILITY: ${mobInstr}
+${ft.skipText?`SKIP: ${ft.skipText}`:''}
+${excl.length?`EXCLUDE activity types: ${excl.join(', ')}`:''}
+
+PROFILE: Flying from ${a.origin.city} | ${a.styles?.join(', ')} | ${a.party} | ${a.budget}
+Loved: "${pt.good1}" / "${pt.good2}" / "${pt.good3}" | Disliked: "${pt.bad1}"
+
+IMPORTANT: For every photoQuery field, include the country/destination name so images are geographically relevant.
+
+Return ONLY JSON:
+\`\`\`json
+{
+  "destination": "Primary destination name",
+  "tagline": "One evocative sentence.",
+  "heroImageQuery": "${destStr} landscape travel",
+  "lat": 0.0, "lng": 0.0,
+  "itinerary": [
+    {
+      "day": 1, "location": "City/area for this day", "title": "Day theme",
+      "activities": [
+        { "time": "Morning", "name": "Activity", "desc": "1-2 sentences.", "photoQuery": "${destStr} specific activity name" },
+        { "time": "Afternoon", "name": "Activity", "desc": "Description.", "photoQuery": "${destStr} activity" },
+        { "time": "Evening", "name": "Activity", "desc": "Description.", "photoQuery": "${destStr} evening activity" }
+      ]
+    }
+  ],
+  "locations": ["loc1", "loc2"],
+  "logistics": [{"label":"Flight time","value":""},{"label":"Getting around","value":""},{"label":"Best area to stay","value":""},{"label":"Visa needed?","value":""},{"label":"Language tip","value":""}],
+  "costs": [{"label":"Flights (round trip)","value":"$X–$Y"},{"label":"Accommodation / night","value":"$X–$Y"},{"label":"Food / day","value":"$X–$Y"},{"label":"Activities total","value":"$X–$Y"},{"label":"Total (1 person)","value":"$X–$Y"}],
+  "thingsToDo": [{"icon":"🏛️","text":""},{"icon":"🍜","text":""},{"icon":"🌅","text":""},{"icon":"🛍️","text":""},{"icon":"🎭","text":""},{"icon":"🚶","text":""}],
+  "bestTimeToVisit": "2-3 sentences on best time of year.",
+  "tip": "One insider tip not in any guidebook.",
+  "photoQueries": ["${destStr} query1","${destStr} query2","${destStr} query3","${destStr} query4","${destStr} query5","${destStr} query6"],
+  "mapPins": [{"name":"Spot 1","lat":0.0,"lng":0.0},{"name":"Spot 2","lat":0.0,"lng":0.0},{"name":"Spot 3","lat":0.0,"lng":0.0},{"name":"Spot 4","lat":0.0,"lng":0.0}],
+  "airline": {"name":"Best Airline","note":"Why best for this route from ${a.origin.city}.","url":"https://www.airlinewebsite.com"}
+}
+\`\`\`
+Exactly ${ft.days} days. Budget: ${a.budget}. Party: ${a.party}.`;
+}
+
+// ── SUGGESTION BOX ─────────────────────────────────────────────────────────
+async function applySuggestion(){
+  const inp=document.getElementById('suggestion-input');
+  const req=inp.value.trim();
+  if(!req||!currentItinerary)return;
+  const btn=document.getElementById('suggestion-btn');
+  btn.disabled=true;btn.textContent='Updating…';
+  try{
+    const prompt=`Here is an existing travel itinerary as JSON:\n\`\`\`json\n${JSON.stringify(currentItinerary)}\n\`\`\`\n\nThe traveler wants to modify it: "${req}"\n\nReturn the complete updated itinerary JSON in exactly the same format, with the requested changes applied. Return ONLY the JSON block.`;
+    const data=await callClaude(prompt,8000);
+    const json=parseJSON(data.content[0].text);
+    currentItinerary=json;
+    renderResults(json);
+    inp.value='';
+  }catch(e){alert('Error applying suggestion: '+e.message);}
+  finally{btn.disabled=false;btn.textContent='Update →';}
+}
+
+// ── RESTAURANTS ────────────────────────────────────────────────────────────
+async function generateRestaurants(){
+  const btn=document.getElementById('rest-btn');btn.disabled=true;btn.textContent='🍽 Loading restaurant picks…';
+  const d=currentItinerary;if(!d)return;
+  const locations=d.locations||[d.destination];
+  const prompt=`Recommend 3 restaurants per location for a traveler visiting ${locations.join(', ')}. Budget: ${answers.budget}. Party: ${answers.party}.
+Return ONLY JSON:
+\`\`\`json
+{"restaurantsByLocation":[{"location":"City","restaurants":[{"name":"Name","cuisine":"Type","priceRange":"$$","vibe":"One-line vibe","mustTry":"Signature dish","photoQuery":"${locations[0]} food restaurant dish"}]}]}
+\`\`\``;
+  try{
+    const data=await callClaude(prompt,1500);
+    const json=parseJSON(data.content[0].text);
+    renderRestaurants(json.restaurantsByLocation);
+    btn.textContent='🍽 Restaurant picks loaded';
+  }catch(e){btn.disabled=false;btn.textContent='🍽 Get restaurant picks for this trip';alert('Error: '+e.message);}
+}
+function renderRestaurants(byLoc){
+  const container=document.getElementById('restaurant-list');container.innerHTML='';
+  byLoc.forEach(loc=>{
+    const group=document.createElement('div');group.className='rest-location-group';
+    group.innerHTML=`<div class="rest-location-header">📍 ${loc.location}</div>`;
+    loc.restaurants.forEach(r=>{
+      const item=document.createElement('div');item.className='rest-item';
+      item.innerHTML=`<img class="rest-img" src="${imgUrl(r.photoQuery||loc.location+' food',128,128)}" alt="${r.name}" onerror="this.src='${fallbackImg(r.name,128,128)}'"><div class="rest-info"><div class="rest-name">${r.name}</div><div class="rest-meta">${r.cuisine} · ${r.priceRange} · ${r.vibe}</div>${r.mustTry?`<div class="rest-desc">Try: <em>${r.mustTry}</em></div>`:''}</div>`;
+      group.appendChild(item);
+    });container.appendChild(group);
+  });
+}
+
+// ── RENDER RESULTS ─────────────────────────────────────────────────────────
+function renderResults(d){
+  currentDestName=d.destination;
+  document.getElementById('results-dest').textContent=d.destination;
+  document.getElementById('results-tagline').textContent=d.tagline;
+  const hero=document.getElementById('hero-img');
+  hero.src=imgUrl(d.destination+' '+d.heroImageQuery,1600,600);
+  hero.onerror=()=>{hero.src=fallbackImg(d.destination,1600,600);hero.onerror=null;};
+
+  // Back button visibility
+  document.getElementById('back-to-picker-btn').style.display=intent==='inspired'?'':'none';
+
+  // Reset restaurant/suggestion
+  document.getElementById('rest-btn').disabled=false;
+  document.getElementById('rest-btn').textContent='🍽 Get restaurant picks for this trip';
+  document.getElementById('restaurant-list').innerHTML='';
+  document.getElementById('suggestion-input').value='';
+  document.getElementById('suggestion-btn').disabled=false;
+  document.getElementById('suggestion-btn').textContent='Update →';
+
+  // Itinerary with location dividers
+  const list=document.getElementById('itinerary-list');list.innerHTML='';
+  let lastLoc='';
+  d.itinerary.forEach(day=>{
+    const loc=day.location||'';
+    if(loc&&loc!==lastLoc){
+      lastLoc=loc;
+      const div=document.createElement('div');div.className='location-divider';
+      div.innerHTML=`<div class="location-divider-line"></div><div class="location-divider-name">📍 ${loc}</div><div class="location-divider-line"></div>`;
+      list.appendChild(div);
+    }
+    const dc=document.createElement('div');dc.className='day-card';
+    const acts=day.activities.map(a=>`
+      <div class="activity-item">
+        <div class="act-time"><span>${a.time}</span></div>
+        <div class="act-body">
+          <div class="act-name">${a.name}</div>
+          <div class="act-desc">${a.desc}</div>
+        </div>
+        <div class="act-photo">
+          <img src="${imgUrl((a.photoQuery||a.name),200,200)}" alt="${a.name}" onerror="this.src='${fallbackImg(a.name,200,200)}';this.onerror=null;">
+        </div>
+      </div>`).join('');
+    dc.innerHTML=`<div class="day-header"><div class="day-num">${day.day}</div><div class="day-title">${day.title}</div></div><div class="day-body">${acts}</div>`;
+    list.appendChild(dc);
+  });
+
+  // Photo grid
+  const grid=document.getElementById('photo-grid');grid.innerHTML='';
+  (d.photoQueries||[]).slice(0,6).forEach(q=>{
+    const img=document.createElement('img');
+    img.src=imgUrl(q,400,400);img.alt=q;
+    img.onerror=()=>{img.src=fallbackImg(q,400,400);img.onerror=null;};
+    grid.appendChild(img);
+  });
+
+  // Airline
+  const airWrap=document.getElementById('airline-card-wrap');
+  if(d.airline){airWrap.innerHTML=`<div class="booking-card"><div class="booking-card-title">Best Flights</div><div class="booking-name">✈️ ${d.airline.name}</div><div class="booking-note">${d.airline.note}</div><div class="booking-links"><a class="booking-link primary" href="${d.airline.url}" target="_blank" rel="noopener">Search flights →</a></div></div>`;}
+
+  // Accommodation
+  const city=encodeURIComponent(d.destination);const aw=document.getElementById('accom-card-wrap');
+  if(answers.budget==='budget'){aw.innerHTML=`<div class="booking-card"><div class="booking-card-title">Accommodation</div><div class="booking-name">🛏️ Find a hostel</div><div class="booking-note">Budget stays in ${d.destination}.</div><div class="booking-links"><a class="booking-link primary" href="https://www.hostelworld.com/s#?q=${city}&type=city" target="_blank" rel="noopener">Browse Hostelworld →</a></div></div>`;}
+  else if(answers.budget==='midrange'){aw.innerHTML=`<div class="booking-card"><div class="booking-card-title">Accommodation</div><div class="booking-name">🏨 Find a hotel</div><div class="booking-note">Mid-range stays in ${d.destination}.</div><div class="booking-links"><a class="booking-link primary" href="https://www.booking.com/searchresults.html?ss=${city}" target="_blank" rel="noopener">Browse Booking.com →</a><a class="booking-link secondary" href="https://www.airbnb.com/s/${city}/homes" target="_blank" rel="noopener">Browse Airbnb →</a></div></div>`;}
+  else{aw.innerHTML=`<div class="booking-card"><div class="booking-card-title">Accommodation</div><div class="booking-name">🥂 Luxury stays</div><div class="booking-note">Premium hotels in ${d.destination}.</div><div class="booking-links"><a class="booking-link primary" href="https://www.booking.com/searchresults.html?ss=${city}&nflt=class%3D5" target="_blank" rel="noopener">Browse Booking.com →</a><a class="booking-link secondary" href="https://www.airbnb.com/s/${city}/homes" target="_blank" rel="noopener">Browse Airbnb →</a></div></div>`;}
+
+  document.getElementById('logistics-list').innerHTML=(d.logistics||[]).map(l=>`<div class="stat-row"><span class="stat-label">${l.label}</span><span class="stat-value">${l.value}</span></div>`).join('');
+  const costs=d.costs||[];
+  document.getElementById('cost-list').innerHTML=costs.map((c,i)=>`<div class="cost-row"><span class="cost-label">${c.label}</span><span class="${i===costs.length-1?'cost-total':'cost-value'}">${c.value}</span></div>`).join('');
+  document.getElementById('things-list').innerHTML=(d.thingsToDo||[]).map(t=>`<div class="thing-item"><span class="thing-icon">${t.icon}</span><span>${t.text}</span></div>`).join('');
+  const tb=document.getElementById('time-box');
+  if(d.bestTimeToVisit){tb.innerHTML=`<strong>📅 Best time to visit:</strong> ${d.bestTimeToVisit}`;tb.style.display='block';}
+  document.getElementById('tip-box').innerHTML=`<strong>💡 Insider tip:</strong> ${d.tip}`;
+
+  if(leafletMap){leafletMap.remove();leafletMap=null;}
+  setTimeout(()=>{
+    leafletMap=L.map('map').setView([d.lat||0,d.lng||0],11);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap'}).addTo(leafletMap);
+    const icon=L.divIcon({html:`<div style="background:var(--brand);width:14px;height:14px;border-radius:50%;border:2px solid white;box-shadow:0 2px 8px rgba(0,0,0,.4)"></div>`,className:'',iconSize:[14,14],iconAnchor:[7,7]});
+    (d.mapPins||[]).forEach(p=>{if(p.lat&&p.lng)L.marker([p.lat,p.lng],{icon}).addTo(leafletMap).bindPopup(`<strong>${p.name}</strong>`);});
+    leafletMap.invalidateSize();
+  },100);
+
+  showScreen('results-section');
+}
+
+function goBackToPicker(){
+  if(intent==='inspired')showScreen('dest-picker');
+  else showScreen('dest-builder');
+}
+
+// ── IMAGE HELPERS ──────────────────────────────────────────────────────────
+function imgUrl(query,w,h){return `https://source.unsplash.com/${w}x${h}/?${encodeURIComponent(query)}`;}
+function fallbackImg(seed,w,h){const n=Math.abs((seed||'x').split('').reduce((a,c)=>((a<<5)-a)+c.charCodeAt(0),0))%1000;return `https://picsum.photos/seed/${n}/${w}/${h}`;}
+
+// ── API ────────────────────────────────────────────────────────────────────
+async function callClaude(prompt,maxTokens){
+  const res=await fetch('/api/generate',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({model:'claude-opus-4-8',max_tokens:maxTokens,messages:[{role:'user',content:prompt}]})});
+  if(!res.ok){const e=await res.json();throw new Error(e.error?.message||`API error ${res.status}`);}
+  const data=await res.json();
+  if(data.stop_reason==='max_tokens')throw new Error('Response was cut off — try a shorter trip or fewer destinations.');
+  return data;
+}
+function sanitizeJSONString(raw){
+  var out="",inStr=false,esc=false;
+  for(var i=0;i<raw.length;i++){
+    var c=raw[i];
+    if(esc){out+=c;esc=false;continue;}
+    if(c=="\\"){out+=c;esc=true;continue;}
+    if(c=='"'){out+=c;inStr=!inStr;continue;}
+    if(inStr){
+      if(c=="\n"){out+="\\n";continue;}
+      if(c=="\r"){out+="\\r";continue;}
+      if(c=="\t"){out+="\\t";continue;}
+    }
+    out+=c;
+  }
+  return out;
+}
+function parseJSON(text){
+  var raw="";
+  var fence=text.match(/```json\s*([\s\S]*?)```/);
+  if(fence){raw=fence[1].trim();}
+  else{
+    var s=text.search(/[{\[]/);
+    if(s===-1)throw new Error("Could not parse AI response.");
+    raw=text.slice(s);
+    var last=Math.max(raw.lastIndexOf("}"),raw.lastIndexOf("]"));
+    if(last!==-1)raw=raw.slice(0,last+1);
+  }
+  raw=raw.replace(/[‘’]/g,"'").replace(/[“”]/g,'"');
+  var attempts=[
+    function(){return raw;},
+    function(){return sanitizeJSONString(raw);},
+    function(){return sanitizeJSONString(raw).replace(/,(\s*[}\]])/g,"$1");}
+  ];
+  for(var k=0;k<attempts.length;k++){
+    try{return JSON.parse(attempts[k]());}catch(e){}
+  }
+  console.error("parseJSON failed. Raw text was:\n",text);
+  throw new Error("Could not parse AI response.");
+}
+function restart(){
+  intent=null;specificDestinations=[];answers={};currentQ=0;
+  destinations=[];shownDestNames=[];chosenDest=null;currentItinerary=null;currentDestName='';
+  fineTune={days:7,excludedTypes:new Set()};
+  showScreen('intro-screen');
+}
+</script>
+</body>
+</html>
