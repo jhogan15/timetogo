@@ -795,7 +795,7 @@ async function generateItinerary(){
   showScreen('loading-section');
   const timer=cycleLoading(ITIN_MSGS);
   try{
-    const data=await callClaude(buildItinPrompt(answers,chosenDest,fineTune),10000);
+    const data=await callClaude(buildItinPrompt(answers,chosenDest,fineTune),6000);
     clearTimeout(timer);
     currentItinerary=parseJSON(data.content[0].text);
     renderResults(currentItinerary);
@@ -829,9 +829,9 @@ Return ONLY JSON:
     {
       "day": 1, "location": "City/area for this day", "title": "Day theme",
       "activities": [
-        { "time": "Morning", "name": "Activity", "desc": "1-2 sentences.", "photoQuery": "${destStr} specific activity name" },
-        { "time": "Afternoon", "name": "Activity", "desc": "Description.", "photoQuery": "${destStr} activity" },
-        { "time": "Evening", "name": "Activity", "desc": "Description.", "photoQuery": "${destStr} evening activity" }
+        { "time": "Morning", "name": "Activity", "desc": "One sentence.", "photoQuery": "${destStr} activity" },
+        { "time": "Afternoon", "name": "Activity", "desc": "One sentence.", "photoQuery": "${destStr} activity" },
+        { "time": "Evening", "name": "Activity", "desc": "One sentence.", "photoQuery": "${destStr} activity" }
       ]
     }
   ],
@@ -870,8 +870,11 @@ async function applySuggestion(){
   const btn=document.getElementById('suggestion-btn');
   btn.disabled=true;btn.textContent='Updating…';
   try{
-    const prompt=`Here is an existing travel itinerary as JSON:\n\`\`\`json\n${JSON.stringify(currentItinerary)}\n\`\`\`\n\nThe traveler wants to modify it: "${req}"\n\nReturn the complete updated itinerary JSON in exactly the same format, with the requested changes applied. Return ONLY the JSON block.`;
-    const data=await callClaude(prompt,8000);
+    // Strip bulky fields that don't need to change to keep the prompt smaller
+    const slim=Object.assign({},currentItinerary);
+    delete slim.photoQueries;delete slim.mapPins;
+    const prompt=`Here is an existing travel itinerary as JSON:\n\`\`\`json\n${JSON.stringify(slim)}\n\`\`\`\n\nThe traveler wants to modify it: "${req}"\n\nReturn the complete updated itinerary JSON in exactly the same format, with the requested changes applied. Restore photoQueries and mapPins with sensible values matching any new destinations. Return ONLY the JSON block.`;
+    const data=await callClaude(prompt,6000);
     const json=parseJSON(data.content[0].text);
     currentItinerary=json;
     renderResults(json);
@@ -1036,7 +1039,7 @@ function fallbackImg(seed,w,h){
 
 // ── API ────────────────────────────────────────────────────────────────────
 async function callClaude(prompt,maxTokens){
-  const res=await fetch('/api/generate',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({model:'claude-opus-4-8',max_tokens:maxTokens,messages:[{role:'user',content:prompt}]})});
+  const res=await fetch('/api/generate',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({model:'claude-sonnet-4-6',max_tokens:maxTokens,messages:[{role:'user',content:prompt}]})});
   if(!res.ok){const e=await res.json();throw new Error(e.error?.message||`API error ${res.status}`);}
   const data=await res.json();
   if(data.stop_reason==='max_tokens')throw new Error('Response was cut off — try a shorter trip or fewer destinations.');
