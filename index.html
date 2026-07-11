@@ -870,14 +870,13 @@ async function applySuggestion(){
   const btn=document.getElementById('suggestion-btn');
   btn.disabled=true;btn.textContent='Updating…';
   try{
-    // Strip bulky fields that don't need to change to keep the prompt smaller
-    const slim=Object.assign({},currentItinerary);
-    delete slim.photoQueries;delete slim.mapPins;
-    const prompt=`Here is an existing travel itinerary as JSON:\n\`\`\`json\n${JSON.stringify(slim)}\n\`\`\`\n\nThe traveler wants to modify it: "${req}"\n\nReturn the complete updated itinerary JSON in exactly the same format, with the requested changes applied. Restore photoQueries (4 items) and mapPins (3 items) matching any new destinations. Be concise — one sentence per activity description. Return ONLY the JSON block.`;
-    const data=await callClaude(prompt,10000);
-    const json=parseJSON(data.content[0].text);
-    currentItinerary=json;
-    renderResults(json);
+    // Only send/receive the itinerary array — merge result back client-side
+    const prompt=`Here is a travel itinerary schedule as JSON:\n\`\`\`json\n${JSON.stringify(currentItinerary.itinerary)}\n\`\`\`\n\nDestination: ${currentItinerary.destination}\n\nThe traveler wants to modify it: "${req}"\n\nReturn ONLY the updated itinerary array (same structure, one sentence per activity desc, photoQuery must include destination name). Return ONLY the JSON array, no other text.`;
+    const data=await callClaude(prompt,5000);
+    const updated=parseJSON(data.content[0].text);
+    // Merge updated schedule back into full itinerary
+    currentItinerary=Object.assign({},currentItinerary,{itinerary:Array.isArray(updated)?updated:updated.itinerary||currentItinerary.itinerary});
+    renderResults(currentItinerary);
     inp.value='';
   }catch(e){alert('Error applying suggestion: '+e.message);}
   finally{btn.disabled=false;btn.textContent='Update →';}
