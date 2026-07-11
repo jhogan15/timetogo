@@ -873,8 +873,8 @@ async function applySuggestion(){
     // Strip bulky fields that don't need to change to keep the prompt smaller
     const slim=Object.assign({},currentItinerary);
     delete slim.photoQueries;delete slim.mapPins;
-    const prompt=`Here is an existing travel itinerary as JSON:\n\`\`\`json\n${JSON.stringify(slim)}\n\`\`\`\n\nThe traveler wants to modify it: "${req}"\n\nReturn the complete updated itinerary JSON in exactly the same format, with the requested changes applied. Restore photoQueries and mapPins with sensible values matching any new destinations. Return ONLY the JSON block.`;
-    const data=await callClaude(prompt,6000);
+    const prompt=`Here is an existing travel itinerary as JSON:\n\`\`\`json\n${JSON.stringify(slim)}\n\`\`\`\n\nThe traveler wants to modify it: "${req}"\n\nReturn the complete updated itinerary JSON in exactly the same format, with the requested changes applied. Restore photoQueries (4 items) and mapPins (3 items) matching any new destinations. Be concise — one sentence per activity description. Return ONLY the JSON block.`;
+    const data=await callClaude(prompt,10000);
     const json=parseJSON(data.content[0].text);
     currentItinerary=json;
     renderResults(json);
